@@ -1,0 +1,1284 @@
+// === NOTE DE VERSION ===
+// première version déployée 020_CREATE_AND_UPDATE_PROJECTS_009-WIP 2025-10-15
+// le code crée les projets en attribuant un template
+// le code met à jour les field std et custom
+// code incomplet au niveau des STD field et custom field
+
+// === PARAMÈTRES GLOBAUX ===
+    const userName = "twp_Ejcn8o2gNPX8kMiYySKLoqTr7LA6_eu";
+    const password = "";
+    const siteName = "tactilestudio2.eu";
+
+    const https = require('https');
+
+
+
+console.log("--------------------------------- DEBUIT IMPORT DES LISTES ---------------------------------");
+// -1-
+//IMPORT DES DONNEES BRUTES DES AUTRES JAVASCRIPTS
+const { _010_GET_CSV_INFOS } = require('./010_GET_CSV_INFOS_V03');
+const { _011_GET_TEAMWORK_INFOS } = require('./011_GET_TEAMWORK_INFOS_V07');
+
+(async () => {
+    let CSV_INFOS;
+    try {
+      CSV_INFOS = await _010_GET_CSV_INFOS();
+      console.log("données brutes de CSV :\n", CSV_INFOS, "\n");
+    } catch (error) {
+      console.error("❌ Erreur lors de la lecture du fichier CSV :", error.message);
+      return;
+    }
+
+    // Vérification de la présence de données CSV
+    if (!CSV_INFOS || CSV_INFOS.length <= 1) {
+      console.warn("⚠️ Le fichier CSV est vide ou absent. Aucune action ne sera effectuée.");
+      return;
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  const TEAMWORK_INFOS = await _011_GET_TEAMWORK_INFOS();
+  console.log("données brutes de TEAMWORK :\n", TEAMWORK_INFOS, "\n");
+
+
+
+
+//-2-
+// ORGANISATION EN TABLEURS DES DONNEES DE BASE
+
+// MISE EN TABLEAU DU CSV : ignorer l'en-tête et parser les colonnes
+const _CSV_TABLEAU = CSV_INFOS.slice(1) // Ignore la première ligne du CSV (souvent l'en-tête)
+  .map(ligne => ligne
+    .split(';') // ⬅️ Découpe chaque ligne CSV en colonnes (séparateur = point-virgule)
+    .map(cell => cell.trim().replace(/^"|"$/g, '')) // Pour chaque cellule :
+                                                    // supprime les espaces autour
+                                                    // retire les guillemets doubles au début et à la fin
+  )
+  .filter(colonnes => {
+    const colB = colonnes[1]?.trim(); // On récupère la colonne B (2ᵉ colonne)
+    return colB && colB !== '';       // On garde la ligne si la colonne B est non vide après nettoyage
+  })
+  .map(colonnes => colonnes.join(';')); // Reconstitue chaque ligne en chaîne CSV avec des `;` entre les colonnes
+
+
+console.log("_CSV_TABLEAU:\n", _CSV_TABLEAU, "\n");
+
+
+
+// MISE EN TABLEAU DU TEAMWORK : tableau complet (chaque ligne = tableau de champs "2e valeur")
+const _TEAMWORK_TABLEAU = TEAMWORK_INFOS.map(ligne => {
+  return ligne
+    .split(';')
+    .map(champ => {
+      const parts = champ.split('/./');
+      if (parts.length > 1) {
+        return parts[1]; // cas normal
+      } else {
+        const fallback = champ.split('/');
+        return fallback[1] || ''; // fallback si pas de /./
+      }
+    })
+    .join(';');
+});
+
+
+
+  console.log("TEAMWORK en TABLEAU :\n", _TEAMWORK_TABLEAU, "\n");
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+console.log("--------------------------------- DEBUT RENOMMAGE ET CREA DES PROJETS ---------------------------------");
+
+//-3-
+// CREATION DES LISTES DES PROJETS A RENOMMER OU A CREER
+
+//_CSV_LISTE_PROJET : uniquement la 2e colonne (name)
+        //const _CSV_LISTE_PROJETS = _CSV_TABLEAU.map(colonnes => colonnes[1]);
+        const _CSV_LISTE_PROJETS = _CSV_TABLEAU.map(ligne => {
+        const colonnes = ligne.split(';');
+        return colonnes[1]; // ✅ 2e colonne : nom du projet
+        });
+
+//_TEAMWORK_LISTE_PROJETS : uniquement la 2e colonne (index 1)
+        const _TEAMWORK_LISTE_PROJETS = _TEAMWORK_TABLEAU.map(ligne => {
+        const colonnes = ligne.split(';');
+        return colonnes[1]; // ✅ 2e colonne : nom du projet
+        });
+
+  console.log("CSV LISTE PROJETS :\n", _CSV_LISTE_PROJETS, "\n");
+  console.log("TEAMWORK LISTE PROJETS :\n", _TEAMWORK_LISTE_PROJETS, "\n");
+
+        //3 - 1 IDENTIFICATION DES PROJETS A CREER :
+        const PROJETS_CSV_A_CREER_DANS_TEAMWORK = _CSV_LISTE_PROJETS.filter(projetTeamwork => {
+        return !_TEAMWORK_LISTE_PROJETS.includes(projetTeamwork);
+        });
+
+        console.log("PROJETS CSV A CREER DANS TEAMWORK :\n", PROJETS_CSV_A_CREER_DANS_TEAMWORK, "\n");
+
+
+        /**
+        //3 - 2 IDENTIFICATION DES PROJETS A RENOMMER :
+        const PROJETS_TEAMWORK_A_RENOMMER = _TEAMWORK_LISTE_PROJETS.filter(projetTeamwork => {
+          return (
+            !_CSV_LISTE_PROJETS.includes(projetTeamwork) &&
+            !projetTeamwork.startsWith("XX_NOT_IN_0_BASE_")//pour exclure les porjets déjà renommés
+          );
+        });
+*/
+
+
+        //3 - 2 IDENTIFICATION DES PROJETS A RENOMMER :
+const PROJETS_TEAMWORK_A_RENOMMER = _CSV_LISTE_PROJETS.length === 0
+  ? [] // Ne rien renommer si le CSV ne contient aucun projet
+  : _TEAMWORK_LISTE_PROJETS.filter(projetTeamwork => {
+      return (
+        !_CSV_LISTE_PROJETS.includes(projetTeamwork) &&
+        !projetTeamwork.startsWith("XX_NOT_IN_0_BASE_")
+      );
+    });
+
+        //console.log("PROJETS TEAMWORK A RENOMMER :\n", PROJETS_TEAMWORK_A_RENOMMER, "\n");
+        console.log("PROJETS TEAMWORK A RENOMMER :", PROJETS_TEAMWORK_A_RENOMMER.length > 0 ? PROJETS_TEAMWORK_A_RENOMMER : "Aucun projet à renommer");
+
+
+
+
+        // - 3 RETROUVER L ID DU PROJET A RENOMMER :
+
+
+        const _TEAMWORK_PROJETS_AND_PROJECT_ID = TEAMWORK_INFOS.map(ligne => {
+          const colonnes = ligne.split(';');
+          const champProjectName = colonnes.find(c => c.startsWith('name/'));
+
+          if (champProjectName) {
+            const parts = champProjectName.split('/');
+            const nomProjet = parts[1] || '';
+            const id = parts[3] || '';
+            return `${nomProjet};${id}`;
+          }
+
+          return null;
+        }).filter(item => item !== null);
+
+        // 🟢 Filtrage dans une 2ème constante
+        const _TEAMWORK_PROJETS_TO_RENAME_AND_ID_PROJECT = _TEAMWORK_PROJETS_AND_PROJECT_ID.filter(item => {
+          const nomProjet = item.split(';')[0];
+          return PROJETS_TEAMWORK_A_RENOMMER.includes(nomProjet);
+        });
+
+                console.log(" TEAMWORK PROJETS AND PROJECT ID :\n", _TEAMWORK_PROJETS_AND_PROJECT_ID, "\n");
+                console.log(" TEAMWORK PROJETS TO RENAME AND ID PROJECT :\n", _TEAMWORK_PROJETS_TO_RENAME_AND_ID_PROJECT, "\n");
+
+     
+
+
+// - 3 RETROUVER LA CATEGORIE DU PROJET A CREER (sans le pays)
+const _CSV_PROJETS_AND_CATEGORIE = _CSV_TABLEAU
+  .map(ligne => {
+    const colonnes = ligne.split(';');
+
+    const nomProjetcsv = colonnes[1]?.trim() || '';
+    const categorieId = colonnes[3]?.trim() || '';
+
+    // Retirer uniquement le préfixe éventuel
+    const nomProjetNettoye = nomProjetcsv.replace(/^XX_NOT_IN_0_BASE_/, '').trim();
+
+    // Comparaison directe avec les noms de projets à créer
+    if (PROJETS_CSV_A_CREER_DANS_TEAMWORK.includes(nomProjetcsv)) {
+      return `${nomProjetcsv};${categorieId}`;
+    }
+
+    return null;
+  })
+  .filter(item => item !== null);
+
+console.log("_CSV_PROJETS_AND_CATEGORIE :\n", _CSV_PROJETS_AND_CATEGORIE, "\n");
+
+
+
+
+
+
+
+// 4 - RENOMMER LES PROJETS DONT LE NOM NEST PAS DANS LE 0_BASE :
+
+    const namePrefix = "XX_NOT_IN_0_BASE_";
+    //const namePrefix = "TEST";
+
+    // === FONCTION POUR RENOMMER UN PROJET ===
+    function renommerProjet(nomProjet, id) {
+      // 🔁 Lister tous les noms déjà existants dans Teamwork
+      const nomsExistants = new Set(_TEAMWORK_LISTE_PROJETS.concat(
+        _TEAMWORK_LISTE_PROJETS.map(n => `XX_NOT_IN_0_BASE_${n}`)
+      ));
+
+      // 🔐 Génère un nom de base avec préfixe
+      let baseName = `${namePrefix}${nomProjet}`;
+      let finalName = baseName;
+
+      let i = 1;
+      while (nomsExistants.has(finalName)) {
+        finalName = `${baseName}_${String(i).padStart(2, '0')}`;
+        i++;
+      }
+
+      const data = JSON.stringify({
+        project: {
+          name: finalName
+        }
+      });
+
+      const options = {
+        hostname: `${siteName}.teamwork.com`,
+        path: `/projects/${id}.json`,
+        method: 'PUT',
+        headers: {
+          'Authorization': 'Basic ' + Buffer.from(`${userName}:${password}`).toString('base64'),
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(data)
+        }
+      };
+
+      const req = https.request(options, res => {
+        let responseData = '';
+
+        res.on('data', chunk => {
+          responseData += chunk;
+        });
+
+        res.on('end', () => {
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            console.log(`✅ Projet renommé : ${nomProjet} → ${finalName} (ID: ${id})`);
+          } else {
+            console.error(`❌ Erreur HTTP ${res.statusCode} pour ${nomProjet} :`, responseData);
+          }
+        });
+      });
+
+      req.on('error', error => {
+        console.error(`❌ Erreur réseau pour ${nomProjet} :`, error.message);
+      });
+
+      req.write(data);
+      req.end();
+    }
+
+
+
+
+
+
+
+
+
+
+
+    // === TRAITEMENT DE CHAQUE PROJET DE LA LISTE ===
+    _TEAMWORK_PROJETS_TO_RENAME_AND_ID_PROJECT.forEach(entry => {
+      const [nomProjet, id] = entry.split(';');
+      renommerProjet(nomProjet, id);
+    });
+
+
+
+
+
+
+
+
+// 5 - CREER LES NOUVEAUX PROJETS EN LEUR ATTRIBUANT UN TEMPLATE (la partie template marche pas pour le moment) :
+
+
+
+// 5 - CREER LES NOUVEAUX PROJETS en copiant depuis template
+
+// === PARAMÈTRES GLOBAUX ===
+
+const headers = {
+  'Authorization': 'Basic ' + Buffer.from(`${userName}:${password}`).toString('base64'),
+  'Content-Type': 'application/json'
+};
+
+async function creerProjetSimple(nomProjet, templateId) {
+  try {
+    const installationId = await getInstallationId();
+
+    const today = new Date();
+    const targetDate = today.toISOString().split('T')[0].replace(/-/g, '');
+
+    const body = {
+      newFromTemplate: true,
+      targetDate: targetDate,
+      templateDateTarget: "start",
+      id: parseInt(templateId),
+      installationId: installationId,
+      sourceInstallationId: installationId,
+      "cloneproject-action": "copy",
+      cloneProjectName: nomProjet,
+      description: `Cloned via API on ${today.toISOString().split('T')[0]}`,
+      copyTasks: "YES",
+      copyTasklists: "YES",
+      copyMilestones: "YES",
+      uncomplete: "YES"
+    };
+
+    const response = await fetch(`https://${siteName}.teamwork.com/projects/${templateId}/clone.json`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body)
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`HTTP ${response.status} - ${errText}`);
+    }
+
+    const result = await response.json();
+    console.log(`✅ Projet cloné : ${nomProjet} (templateId : ${templateId})`);
+  } catch (error) {
+    console.error(`❌ Erreur pour le projet "${nomProjet}" :`, error.message);
+  }
+}
+
+// === UTILITAIRE : Récupère l'ID d'installation ===
+async function getInstallationId() {
+  const response = await fetch(`https://${siteName}.teamwork.com/account.json`, { headers });
+  if (!response.ok) {
+    throw new Error(`Impossible de récupérer installationId. HTTP ${response.status}`);
+  }
+  const data = await response.json();
+  return data.account.id;
+}
+
+
+
+
+// REMPLACER LES VALEURS DES CATEGORIES PAR LES VALEURS DES TEMPLATES
+const TEMPLATE_ID_MAP = {
+  31065: 439231, // 1 / Projet WAM
+  31033: 441045, // 2 / Projet TS 1.0
+  31066: 441046, // 3 / Projet TS 2.0
+  31067: 441047, // 4 / Projet TS 1+2
+  31068: 441189, // 5 / Conception-Réalisation
+  31069: 441190, // 6 / Conseil-AMO
+  31070: 441191, // 7 / Agencement
+  31071: 441192, // 8 / SAV
+  31072: 441193, // AO / Communication
+  31073: 441194  // Projet interne
+};
+
+const _CSV_PROJETS_AND_CATEGORIE_REF_TEMPLATE = _CSV_PROJETS_AND_CATEGORIE.map(entry => {
+  const [name, oldTemplateId] = entry.split(';');
+  const newTemplateId = TEMPLATE_ID_MAP[parseInt(oldTemplateId)];
+
+  if (!newTemplateId) {
+    console.warn(`⚠️ Aucun mapping trouvé pour template ID ${oldTemplateId} dans l'entrée : ${entry}`);
+    return null; // ou garder l'ancien ID si tu préfères
+  }
+
+  return `${name};${newTemplateId}`;
+}).filter(Boolean); // supprime les null si mapping manquant
+
+console.log(_CSV_PROJETS_AND_CATEGORIE_REF_TEMPLATE);
+
+
+
+// === TRAITEMENT DES PROJETS ===
+_CSV_PROJETS_AND_CATEGORIE_REF_TEMPLATE.forEach(ligne => {
+  const [nomProjet, categoryId] = ligne.split(';').map(val => val.trim());
+
+  if (!nomProjet || !categoryId) {
+    console.warn(`⚠️ Données incomplètes pour la création du projet : ${ligne}`);
+    return;
+  }
+
+  creerProjetSimple(nomProjet, Number(categoryId));
+});
+
+
+console.log("--------------------------------- CREA DES LISTES DES VALEURS A MAJ DANS LES PROJETS ---------------------------------");
+
+
+
+// 6 - CREER LES LISTES DE VALEURS POUR UPDATER LES CHAMPS STD ET LES CHAMPS PERSOS :
+
+
+        //6 - 1 ORGANISER LA LISTE DES CHAMPS DU CSV POUR LES COMPARER AUX CHAMPS TEAMWORK
+
+        const _CSV_TABLEAU_FIELD_VALUE = (() => {
+          // --- utils internes ---
+          function splitCSV(line) {
+            const out = [];
+            let cur = "";
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+              const ch = line[i];
+              if (ch === '"') {
+                inQuotes = !inQuotes;
+                continue;
+              }
+              if (ch === ';' && !inQuotes) {
+                out.push(cur);
+                cur = "";
+              } else {
+                cur += ch;
+              }
+            }
+            out.push(cur);
+            return out.map(s => s.trim());
+          }
+
+          function cleanVal(v) {
+            if (v == null) return "";
+            let s = String(v).trim();
+            if (s.startsWith('"') && s.endsWith('"')) s = s.slice(1, -1);
+            return s;
+          }
+
+          const nameToId = new Map();
+          _TEAMWORK_PROJETS_AND_PROJECT_ID.forEach(line => {
+            const [name, id] = String(line).split(";");
+            if (name && id) nameToId.set(name.trim(), cleanVal(id));
+          });
+
+          // --- parsing ---
+          const headerLine = CSV_INFOS[0];
+          const headers = splitCSV(headerLine).map(cleanVal);
+          const OUTPUT = [];
+
+          for (let i = 1; i < CSV_INFOS.length; i++) {
+            const row = splitCSV(CSV_INFOS[i]).map(cleanVal);
+            if (row.length !== headers.length) continue;
+
+            const record = {};
+            headers.forEach((h, idx) => { record[h] = row[idx]; });
+
+            const projectName = record["name"] || "";
+            const id = nameToId.get(projectName);
+
+//console.log("🧠 headers CSV:", headers);
+            
+            if (!projectName || !id) continue;
+
+            headers.forEach(col => {
+              if (col === "name" || col === "name") return;
+              const value = record[col] ?? "";
+            OUTPUT.push(`${projectName};${id};${col};${value}`);
+            });
+          }
+
+          return OUTPUT;
+        })();
+
+        // === Logger du résultat ===
+        //console.log("_CSV_TABLEAU_FIELD_VALUE :");
+        //_CSV_TABLEAU_FIELD_VALUE.forEach(l => console.log("  " + l));
+        console.log("_CSV_TABLEAU_FIELD_VALUE :\n", _CSV_TABLEAU_FIELD_VALUE, "\n");
+        console.log("_CSV_TABLEAU_FIELD_VALUE :\n", _CSV_TABLEAU_FIELD_VALUE.length, "\n");
+
+
+
+        /*
+_CSV_TABLEAU:
+ [
+  'FR;231211_FR_GRENOBLE_PARC_PAUL_MISTRAL;false;3 / Projet TS 2.0;Jeux extérieurs dans parc (Metalobil coopération);20240101;20250915;75587;0.3;6000;10500',
+  'FR;241217_KZ_ALMATY_MUSEUM_OF_ARTS;false;2 / Projet TS 1.0;Conseil sur signalétique inclusive + maquette et plan;20241217;20251115;40000;0.2;4000;5000',
+  'FR;250417_FR_TAU_MANIPES;false;3 / Projet TS 2.0;Manipes;20250605;20260622;116210;0.1;8350;19500',
+  'FR;Projet_Test_1V5;false;3 / Projet TS 2.0;5 manipes;20250519;20260420;105169.76;0.3;3750;14319.57'
+] 
+*/
+
+
+/*
+_CSV_TABLEAU:
+ [
+  'FR;231211_FR_GRENOBLE_PARC_PAUL_MISTRAL;false;3 / Projet TS 2.0;Jeux extérieurs dans parc (Metalobil coopération);20240101;20250915;75587;0.3;6000;10500',
+  'FR;241217_KZ_ALMATY_MUSEUM_OF_ARTS;false;2 / Projet TS 1.0;Conseil sur signalétique inclusive + maquette et plan;20241217;20251115;40000;0.2;4000;5000',
+  'FR;250417_FR_TAU_MANIPES;false;3 / Projet TS 2.0;Manipes;20250605;20260622;116210;0.1;8350;19500',
+  'FR;Projet_Test_1V5;false;3 / Projet TS 2.0;5 manipes;20250519;20260420;105169.76;0.3;3750;14319.57'
+] 
+*/
+        //6 - 2 ORGANISER LA LISTE DES CHAMPS DE TEAMWORK POUR LES COMPARER AUX CHAMPS DU CSV
+
+        // Entrée: TEAMWORK_INFOS (tableau de lignes séparées par ';').
+            // Sortie: _TEAMWORK_TABLEAU_FIELD_VALUE (tableau de chaînes normalisées).
+            const _TEAMWORK_TABLEAU_FIELD_VALUE = (() => {
+              const output = [];
+
+              const safe = (s) => (s ?? "").trim();
+
+              // Parse un champ ("country/./FR/./6257/./325021" OU "Description/texte/std/std")
+              function parseFieldChunk(chunk) {
+                const useDotSep = chunk.includes("/./");
+                const parts = useDotSep ? chunk.split("/./") : chunk.split("/");
+
+                // On veut toujours 4 segments: [label, value, idChamp, idValeur]
+                const [label, value, idChamp, idValeur] = [
+                  safe(parts[0]),
+                  safe(parts[1]),
+                  safe(parts[2]),
+                  safe(parts[3]),
+                ];
+                return { label, value, idChamp, idValeur };
+              }
+
+              for (const ligne of TEAMWORK_INFOS) {
+                const champs = ligne.split(";").map(s => s.trim());
+
+                // 1) Trouver "name/..." pour extraire nomProjet + id
+                const champProjectName = champs.find(c => c.startsWith("name/"));
+                if (!champProjectName) continue;
+
+                // "name/2312.../std/439650" (séparateur simple "/")
+                const pn = champProjectName.split("/");
+                const nomProjet = safe(pn[1]);       // 2ème segment
+                const id = safe(pn[3]);       // 4ème segment
+
+                // 2) Parcourir et normaliser tous les champs sauf "name"
+                for (const chunk of champs) {
+                  if (chunk.startsWith("name/")) continue;
+
+                  const { label, value, idChamp, idValeur } = parseFieldChunk(chunk);
+
+                  output.push(
+                    `${nomProjet};${id};${label};${value};${idChamp};${idValeur}`
+                  );
+                }
+              }
+
+              return output;
+            })();
+
+
+        // === Logger du résultat ===
+        //console.log("_TEAMWORK_TABLEAU_FIELD_VALUE :");
+        //_TEAMWORK_TABLEAU_FIELD_VALUE.forEach(l => console.log("  " + l));
+        console.log("_TEAMWORK_TABLEAU_FIELD_VALUE :\n", _TEAMWORK_TABLEAU_FIELD_VALUE, "\n");
+        console.log("_TEAMWORK_TABLEAU_FIELD_VALUE :\n", _TEAMWORK_TABLEAU_FIELD_VALUE.length, "\n");
+
+
+
+        //6 - 3 NE GARDER DANS _CSV_TABLEAU_FIELD_VALUE QUE LES LIGNES A MODIFIER
+
+
+        // _CSV_TABLEAU_FIELD_VALUE : ex. ["Projet;440048;Description;5 manipes", ...]
+        // _TEAMWORK_TABLEAU_FIELD_VALUE : ex. ["Projet;440048;Description;5 manipes;std;std", "Projet;440048;Prix de vente;700007;6167;325017", ...]
+
+        const _CSV_TABLEAU_FIELD_VALUE_A_MODIFIER_DANS_TEAMWORK = (() => {
+          // Normalise une ligne "a;b;c;d;..." -> "a;b;c;d" (trim partout)
+          const first4 = (line) => {
+            if (!line) return "";
+            const parts = String(line).split(";").map(s => s.trim());
+            // si <4 colonnes, on ignore
+            if (parts.length < 4) return "";
+            return parts.slice(0, 4).join(";");
+          };
+
+          // Set des 4 premières colonnes côté Teamwork
+          const teamworkSet = new Set(
+            (_TEAMWORK_TABLEAU_FIELD_VALUE || [])
+              .map(first4)
+              .filter(Boolean)
+          );
+
+          // On garde du CSV uniquement ce qui n'est pas déjà présent côté Teamwork (sur 4 colonnes)
+          return (_CSV_TABLEAU_FIELD_VALUE || [])
+            .map(first4)
+            .filter(Boolean)
+            .filter(line4 => !teamworkSet.has(line4));
+        })();
+
+
+        // === Logger du résultat ===
+        console.log("CSV TABLEAU FIELD VALUE A MODIFIER DANS TEAMWORK :\n", _CSV_TABLEAU_FIELD_VALUE_A_MODIFIER_DANS_TEAMWORK, "\n");
+        console.log(" CSV TABLEAU FIELD VALUE A MODIFIER DANS TEAMWORK lenght :\n", _CSV_TABLEAU_FIELD_VALUE_A_MODIFIER_DANS_TEAMWORK.length, "\n");
+
+
+
+
+
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+
+////////////////////////////////
+// 6 - 3 RETROUVER LES CHAMPS DES CUSTOM FIELD POUR POUVOIR CREER LA PREMIERE ECRITURE
+//////////////////////////////////
+
+/*
+const CUSTOM_FIELD_ID = [
+  '5789;INFOS',
+  '5792;EXTERIEUR',
+  '6167;Prix de vente',
+  '6171;3D (€) REEL',
+  '6172;2D (€) REEL',
+  '6257;country'
+];
+console.log("CUSTOM_FIELD_ID :\n", CUSTOM_FIELD_ID, "\n");
+*/
+
+const CUSTOM_FIELD_ID = async ({ pageSize = 200 } = {}) => {
+  const https = require("https");
+
+  const userName = "twp_Ejcn8o2gNPX8kMiYySKLoqTr7LA6_eu";
+  const password = "password";
+  const siteName = "tactilestudio2.eu";
+
+  function teamworkGet(path) {
+    const options = {
+      hostname: `${siteName}.teamwork.com`,
+      path,
+      method: "GET",
+      headers: {
+        Authorization:
+          "Basic " + Buffer.from(`${userName}:${password}`).toString("base64"),
+        Accept: "application/json",
+      },
+    };
+
+    return new Promise((resolve, reject) => {
+      const req = https.request(options, (res) => {
+        let data = "";
+        res.on("data", (chunk) => (data += chunk));
+        res.on("end", () => {
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            try {
+              resolve(JSON.parse(data));
+            } catch (e) {
+              reject(new Error("Erreur parsing JSON: " + e.message));
+            }
+          } else {
+            reject(new Error(`Erreur HTTP ${res.statusCode}: ${data}`));
+          }
+        });
+      });
+      req.on("error", (err) => reject(err));
+      req.end();
+    });
+  }
+
+  let all = [];
+  let pageOffset = 0;
+
+  while (true) {
+    const path = `/projects/api/v3/customfields.json?pageSize=${pageSize}&pageOffset=${pageOffset}`;
+    const res = await teamworkGet(path);
+
+    const items = res.customfields || [];
+    all = all.concat(items);
+
+    const meta = res.meta?.page;
+    if (meta?.hasMore) {
+      pageOffset = (meta.pageOffset || 0) + (meta.pageSize || pageSize);
+    } else {
+      break;
+    }
+  }
+
+  // Retourne un tableau de chaînes "id;name" (trié par id)
+  return all
+    .filter(cf => cf && cf.id != null)
+    .sort((a, b) => a.id - b.id)
+    .map(cf => `${cf.id};${String(cf.name || "").replace(/;/g, ",")}`);
+};
+
+            // 6 - 3 BIS : récupérer les custom fields (résultat = ['id;name', ...])
+            const CUSTOM_FIELD_PAIRS = await CUSTOM_FIELD_ID(); // <-- ATTENTION: await la fonction async
+
+            // Construire l'index label -> id à partir des paires
+            const cfIndexByLabel = new Map(
+            (CUSTOM_FIELD_PAIRS || [])
+                .map(String)
+                .map(line => line.split(";"))
+                .filter(parts => parts.length >= 2)
+                .map(([id, label]) => [ String(label).trim(), String(id).trim() ])
+            );
+
+
+
+
+
+
+
+
+
+
+////////////////////////////////
+// 6 - 4 AJOUTER AUX VALEURS DU CSV CONSERVÉES LES ID ET CLÉS POUR ÉCRIRE DANS TEAMWORK
+//////////////////////////////////
+
+
+
+// 6 - 4 AJOUTER AUX VALEURS DU CSV CONSERVÉES LES ID ET CLÉS POUR ÉCRIRE DANS TEAMWORK
+const INPUT_FINAL_CSV_VERS_TEAMWORK = (() => {
+  const toParts = (line) => String(line).split(";").map(s => s.trim());
+  const key3 = (parts) => parts.slice(0, 3).join(";"); // name;id;field
+
+  // Index Teamwork par (name;id;field) -> [fieldId, valueId]
+  const twIndex = new Map(
+    (_TEAMWORK_TABLEAU_FIELD_VALUE || [])
+      .map(toParts)
+      .filter(p => p.length >= 4)
+      .map(p => [ key3(p), [ p[4] ?? "", p[5] ?? "" ] ])
+  );
+
+  // Pour chaque ligne CSV à modifier :
+  return (_CSV_TABLEAU_FIELD_VALUE_A_MODIFIER_DANS_TEAMWORK || []).map(line => {
+    const p = toParts(line);
+    if (p.length < 4) return line; // sécurité
+
+    const k = key3(p);
+    const hit = twIndex.get(k);
+
+    if (hit) {
+      // Déjà trouvé côté Teamwork (std/perso existants)
+      return [...p, hit[0], hit[1]].join(";");
+    }
+
+    // Sinon, on tente via la table des custom fields par label
+    const fieldLabel = p[2]; // name;id;[field];value
+    const cfId = cfIndexByLabel.get(fieldLabel);
+
+    if (cfId) {
+      // On met l'id du custom field et un espace en valueId
+      return [...p, cfId, " "].join(";");
+    }
+
+    // Rien trouvé nulle part -> XXXXXX
+    return [...p, "XXXXXXXX", "XXXXXXXX"].join(";");
+  });
+})();
+
+
+/*
+// 6 - 4 AJOUTER AUX VALEURS DU CSV CONSERVÉES LES ID ET CLÉS POUR ÉCRIRE DANS TEAMWORK
+
+const INPUT_FINAL_CSV_VERS_TEAMWORK = (() => {
+  const toParts = (line) => String(line).split(";").map(s => s.trim());
+  const key3 = (parts) => parts.slice(0, 3).join(";"); // name;id;field
+
+  // Index Teamwork par (name;id;field) -> [fieldId, valueId]
+  const twIndex = new Map(
+    (_TEAMWORK_TABLEAU_FIELD_VALUE || [])
+      .map(toParts)
+      .filter(p => p.length >= 4)
+      .map(p => [ key3(p), [ p[4] ?? "", p[5] ?? "" ] ])
+  );
+
+  // Index Custom Fields par label -> id
+  const cfIndexByLabel = new Map(
+    (CUSTOM_FIELD_ID || [])
+      .map(String)
+      .map(line => line.split(";"))
+      .filter(parts => parts.length >= 2)
+      .map(([id, label]) => [ String(label).trim(), String(id).trim() ])
+  );
+
+  // Pour chaque ligne CSV à modifier :
+  return (_CSV_TABLEAU_FIELD_VALUE_A_MODIFIER_DANS_TEAMWORK || []).map(line => {
+    const p = toParts(line);
+    if (p.length < 4) return line; // sécurité
+
+    const k = key3(p);
+    const hit = twIndex.get(k);
+
+    if (hit) {
+      // Déjà trouvé côté Teamwork (std/perso existants)
+      return [...p, hit[0], hit[1]].join(";");
+    }
+
+    // Sinon, on tente via la table des custom fields par label
+    const fieldLabel = p[2]; // name;id;[field];value
+    const cfId = cfIndexByLabel.get(fieldLabel);
+
+    if (cfId) {
+      // On met l'id du custom field et un espace en valueId
+      return [...p, cfId, " "].join(";");
+    }
+
+    // Rien trouvé nulle part -> XXXXXX
+    return [...p, "XXXXXXXX", "XXXXXXXX"].join(";");
+  });
+})();
+*/
+                  // 🔎 Logger
+        console.log("INPUT_FINAL_CSV_VERS_TEAMWORK :\n", INPUT_FINAL_CSV_VERS_TEAMWORK, "\n");
+        console.log(" INPUT_FINAL_CSV_VERS_TEAMWORK lenght :\n", INPUT_FINAL_CSV_VERS_TEAMWORK.length, "\n");
+
+
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+///////////////////////////////////////
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        //6 - 5 CREER LES 2 LISTES POUR LES 2 TYPES DE MAJ DIFFERENTES : STD FIELD ET PERSONNAL FIELDS
+                    
+
+
+
+            // Suppose que tu as déjà INPUT_FINAL_CSV_VERS_TEAMWORK au format :
+            // "name;id;field;value;fieldId;valueId"
+
+            const INPUT_FINAL_CSV_VERS_TEAMWORK_STD = (() => {
+              return (INPUT_FINAL_CSV_VERS_TEAMWORK || []).filter(line => {
+                const parts = String(line).split(";").map(s => s.trim());
+                return parts[4] === "std" && parts[5] === "std";
+              });
+            })();
+
+            const INPUT_FINAL_CSV_VERS_TEAMWORK_PERSO = (() => {
+              return (INPUT_FINAL_CSV_VERS_TEAMWORK || []).filter(line => {
+                const parts = String(line).split(";").map(s => s.trim());
+                return !(parts[4] === "std" && parts[5] === "std");
+              });
+            })();
+
+            // 🔎 Loggers
+            console.log("INPUT_FINAL_CSV_VERS_TEAMWORK_STD :\n", INPUT_FINAL_CSV_VERS_TEAMWORK_STD, "\n");
+            console.log(" INPUT_FINAL_CSV_VERS_TEAMWORK_STD lenght :\n", INPUT_FINAL_CSV_VERS_TEAMWORK_STD.length, "\n");
+
+            console.log("INPUT_FINAL_CSV_VERS_TEAMWORK_PERSO :\n", INPUT_FINAL_CSV_VERS_TEAMWORK_PERSO, "\n");
+            console.log(" INPUT_FINAL_CSV_VERS_TEAMWORK_PERSO lenght :\n", INPUT_FINAL_CSV_VERS_TEAMWORK_PERSO.length, "\n");
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+console.log("--------------------------------- DEBUT MAJ DES VALEURS STD ---------------------------------");
+
+//7 ECRIRE LES VALEURS
+                //7 - 1 ECRIRE LES VALEURS DANS LES STD FIELDS
+                // 🔍 Vérification post-écriture : fait un GET pour confirmer la valeur (recommandé)
+
+                
+
+// === 7 - 1 ECRIRE LES VALEURS DANS LES STD FIELDS (corrigé et robuste) ===
+async function ECRIRE_STD_FIELDS() {
+  const https = require("https");
+
+  // 🧠 Clés prioritaires (gérées automatiquement)
+  const KEY_PRIORITY = [
+    "category-id", "categoryId",
+    "startDate", "endDate",
+    "description", "name", "status"
+  ];
+
+  // 🧹 Parse robuste: ignore "std", détecte les bonnes paires clé/valeur
+  const parseLine = (line) => {
+    const tokens = line.split(";").map(t => t.trim()).filter(t => t && t !== "std");
+    const projectName = tokens[0];
+    const projectId = Number(tokens[1]);
+
+    let fieldLabel, rawValue;
+    for (const key of KEY_PRIORITY) {
+      const i = tokens.indexOf(key);
+      if (i >= 0 && i + 1 < tokens.length) {
+        fieldLabel = key;
+        rawValue = tokens[i + 1];
+        break;
+      }
+    }
+    if (!fieldLabel) {
+      fieldLabel = tokens[2];
+      rawValue = tokens[3] ?? "";
+    }
+    return { projectName, projectId, fieldLabel, rawValue };
+  };
+
+  // 🔧 Requête PUT Teamwork (Node natif)
+  async function updateProjectField(projectId, apiKey, value) {
+    return new Promise((resolve, reject) => {
+      const body = JSON.stringify({ project: { [apiKey]: value } });
+      const options = {
+        hostname: `${siteName}.teamwork.com`,
+        path: `/projects/${projectId}.json`,
+        method: "PUT",
+        headers: {
+          "Authorization": "Basic " + Buffer.from(`${userName}:${password}`).toString("base64"),
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "Content-Length": Buffer.byteLength(body)
+        }
+      };
+
+      const req = https.request(options, (res) => {
+        let data = "";
+        res.on("data", chunk => data += chunk);
+        res.on("end", () => {
+          console.log(`🔁 [${res.statusCode}] ${apiKey}=${value} (${projectId})`);
+          if (res.statusCode < 200 || res.statusCode >= 300) console.error(data);
+          resolve();
+        });
+      });
+
+      req.on("error", (err) => {
+        console.error(`💥 Erreur réseau (${projectId}):`, err.message);
+        reject(err);
+      });
+
+      req.write(body);
+      req.end();
+    });
+  }
+
+  // 🚀 Exécution principale
+  for (const line of INPUT_FINAL_CSV_VERS_TEAMWORK_STD) {
+    const { projectName, projectId, fieldLabel, rawValue } = parseLine(line);
+    if (!projectId || !fieldLabel) continue;
+
+    // 🧩 Normalise la clé
+    let apiKey = (fieldLabel === "categoryId") ? "category-id" : fieldLabel;
+
+    // 🎯 Typage automatique
+    let value = rawValue;
+    const FORCE_STRING = new Set(["category-id","startDate","endDate","description","name","status"]);
+    if (FORCE_STRING.has(apiKey)) {
+      value = String(rawValue);
+    } else {
+      const n = Number(rawValue);
+      if (Number.isFinite(n) && /^\d+(\.\d+)?$/.test(rawValue)) value = n;
+    }
+
+    console.log(`✍️ Projet: ${projectName} (#${projectId}) | Champ: "${apiKey}" | Valeur: ${value}`);
+    await updateProjectField(projectId, apiKey, value);
+  }
+
+  console.log("🎉 Toutes les écritures STD sont terminées !");
+}
+
+
+
+await ECRIRE_STD_FIELDS();
+
+
+
+
+
+console.log("--------------------------------- DEBUT MAJ DES VALEURS PERSO ---------------------------------");
+//7 - 2 ECRIRE LES VALEURS DANS LES PERSONNAL FIELDS
+
+async function ECRIRE_PERSONNAL_FIELDS() {
+  const makeHeadersPERSO = () => {
+    const h = new Headers();
+    h.append("Content-Type", "application/json");
+    h.append("Authorization", "Basic " + btoa(userName + ":" + password));
+    return h;
+  };
+
+  const parselinePERSO = (line) => {
+    const [projectName, id, fieldLabel, valueRaw, customfieldId, uniqueIdOrVide] = line.split(";");
+
+    const numeric = Number(valueRaw);
+    const value = Number.isFinite(numeric) && valueRaw.trim() !== "" ? numeric : valueRaw;
+
+    return {
+      projectName: projectName?.trim(),
+      id: Number(id),
+      fieldLabel: fieldLabel?.trim(),
+      value,
+      customfieldId: Number(customfieldId),
+      uniqueId: (uniqueIdOrVide && uniqueIdOrVide.trim().toLowerCase() !== "vide") ? Number(uniqueIdOrVide) : null
+    };
+  };
+
+  async function upsertProjectCustomField({ id, customfieldId, uniqueId, value }) {
+    const urlBase = `https://${siteName}.teamwork.com/projects/api/v3/projects/${id}/customfields`;
+    const headers = makeHeadersPERSO();
+
+    const body = JSON.stringify({
+      customfieldProject: {
+        customfieldId,
+        value
+      }
+    });
+
+    if (uniqueId) {
+      const url = `${urlBase}/${uniqueId}.json`;
+      return fetch(url, { method: "PATCH", headers, body });
+    } else {
+      const url = `${urlBase}.json`;
+      return fetch(url, { method: "POST", headers, body });
+    }
+  }
+
+  for (const line of INPUT_FINAL_CSV_VERS_TEAMWORK_PERSO) {
+    const record = parselinePERSO(line);
+    const { projectName, id, fieldLabel, value, customfieldId, uniqueId } = record;
+
+    if (!id || !customfieldId) {
+      console.warn(`⛔ Ligne ignorée (IDs invalides):`, record);
+      continue;
+    }
+
+    const mode = uniqueId ? "PATCH (update)" : "POST (create)";
+    console.log(`\n📌 Projet: ${projectName} (#${id}) | Champ: "${fieldLabel}" (#${customfieldId}) | Valeur: ${value} | Mode: ${mode}`);
+
+    try {
+      const res = await upsertProjectCustomField({ id, customfieldId, uniqueId, value });
+      const text = await res.text();
+
+      if (!res.ok) {
+        console.error(`❌ Échec ${mode} — HTTP ${res.status}:`, text);
+        continue;
+      }
+
+      let data;
+      try { data = JSON.parse(text); } catch { data = null; }
+
+      const written = data?.customfieldProject?.value;
+      if (written !== value) {
+        console.warn(`⚠️ Succès technique mais valeur non mise à jour comme attendu (demandé=${value}, écrit=${written})`);
+      } else {
+        console.log(`✅ Succès ${mode} : ${fieldLabel} = ${written}`);
+      }
+    } catch (err) {
+      console.error(`💥 Erreur requête ${mode}:`, err);
+    }
+  }
+}
+
+await ECRIRE_PERSONNAL_FIELDS();
+
+
+
+
+                                        })();
